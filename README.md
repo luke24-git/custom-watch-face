@@ -10,6 +10,10 @@
 
 Valori in rosso: batteria <= 20%, battito >= 120, meno di 6000 passi dopo le 18.
 
+## Prima di iniziare
+- Sul PC: Android SDK Platform-Tools (adb) e questa repo
+- Sull'orologio: Google Wallet (con una carta) e Samsung Health configurati
+
 ## 1. Collegare l'orologio
 Sull'orologio: Impostazioni > Info orologio > Informazioni software, toccare 7 volte
 "Versione software". In Opzioni sviluppatore attivare Debug ADB e Debug wireless.
@@ -23,8 +27,16 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb connect IP:PORTA
 ```
 
+Se un comando risponde `more than one device`, eseguire
+`$env:ANDROID_SERIAL = "IP:PORTA"` (la stessa usata in `connect`).
+
 ## 2. Installare (dalla cartella della repo)
+
+Scaricare `controlli.apk` e `quadrante.apk` dall'ultima release
+e metterli nella cartella `apk\` della repo (crearla se manca).
+
 ```powershell
+cd "$env:USERPROFILE\Desktop\custom-watch-face"   # adattare se la repo è altrove
 & $adb install -r --no-streaming apk\controlli.apk
 & $adb install -r --no-streaming apk\quadrante.apk
 ```
