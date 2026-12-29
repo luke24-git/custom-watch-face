@@ -1,0 +1,13 @@
+
+build/
+.gradle/
+.idea/
+.kotlin/
+local.properties
+backup-main-*/
+*.bak
+*.prima.*
+watchface.colorato.xml
+schermo.png
+*.jks
+*.keystore

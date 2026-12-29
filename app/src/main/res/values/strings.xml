@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quadrante Sportivo · Controlli</string>
+    <string name="media_access_label">Accesso ai controlli multimediali</string>
+    <string name="media_title_complication">Brano in riproduzione</string>
+    <string name="nfc_complication">Stato NFC</string>
+    <string name="location_complication">Stato posizione</string>
+    <string name="shuffle_complication">Riproduzione casuale</string>
+    <string name="repeat_complication">Modalità di ripetizione</string>
+    <string name="playback_complication">Stato riproduzione</string>
+    <string name="previous_complication">Brano precedente</string>
+    <string name="next_complication">Brano successivo</string>
+    <string name="lifecycle_accessibility_service">Wallet e Health automatici</string>
+    <string name="lifecycle_accessibility_description">Attiva NFC con Google Wallet e posizione con Samsung Health. Ripristina lo stato alla chiusura delle applicazioni.</string>
+</resources>
