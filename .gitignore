@@ -24,3 +24,5 @@ watchface.colorato.xml
 schermo.png
 *.jks
 *.keystore
+
+apk/
