@@ -50,80 +50,13 @@ internal object MediaSessionSnapshot {
         } catch (_: Exception) { null }
     }
 
-    fun hasActiveTrack(context: Context): Boolean {
-        val player = controller(context) ?: return false
-        val metadata = player.metadata ?: return false
-        val hasTrack = sequenceOf(
-            metadata.getString(MediaMetadata.METADATA_KEY_TITLE),
-            metadata.getString(MediaMetadataCompat.METADATA_KEY_TITLE),
-            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
-            metadata.getString(MediaMetadataCompat.METADATA_KEY_ARTIST)
-        ).any { !it.isNullOrBlank() }
-        val state = player.playbackState?.state ?: return false
-        return hasTrack && state in setOf(
-            PlaybackStateCompat.STATE_PLAYING,
-            PlaybackStateCompat.STATE_PAUSED,
-            PlaybackStateCompat.STATE_BUFFERING,
-            PlaybackStateCompat.STATE_CONNECTING,
-            PlaybackStateCompat.STATE_FAST_FORWARDING,
-            PlaybackStateCompat.STATE_REWINDING
-        )
-    }
+    fun hasActiveTrack(context: Context): Boolean = PhoneLink.title(context).isNotBlank()
+    fun title(context: Context): String = PhoneLink.title(context).ifBlank { "NESSUN BRANO" }
+    fun artist(context: Context): String = PhoneLink.artist(context)
+    fun playing(context: Context): Boolean = PhoneLink.playing(context)
 
-    fun title(context: Context): String {
-        val metadata = controller(context)?.metadata
-        val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
-            ?: metadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
-        return title ?: if (hasAccess(context)) "NESSUN BRANO" else "ABILITA ACCESSO MUSICA"
-    }
-
-    fun artist(context: Context): String {
-        val metadata = controller(context)?.metadata ?: return ""
-        return metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
-            ?: metadata.getString(MediaMetadataCompat.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
-            ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.takeIf { it.isNotBlank() }
-            ?: metadata.getString(MediaMetadataCompat.METADATA_KEY_ALBUM_ARTIST)?.takeIf { it.isNotBlank() }
-            ?: ""
-    }
-
-    fun playing(context: Context): Boolean = controller(context)?.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
-    private fun customModeLabel(player: MediaControllerCompat, vararg terms: String): String? =
-        player.playbackState?.customActions
-            ?.firstOrNull { action ->
-                val value = "${action.action} ${action.name}".lowercase(Locale.ROOT)
-                terms.any(value::contains)
-            }
-            ?.name
-            ?.toString()
-            ?.lowercase(Locale.ROOT)
-
-    fun shuffle(context: Context): Boolean {
-        val player = controller(context) ?: return false
-        val label = customModeLabel(player, "shuffle", "casual")
-        if (label != null) {
-            if (listOf("disattiv", "disabled", "spenta", "off").any(label::contains)) return false
-            if (listOf("attiv", "enabled", "accesa", "on").any(label::contains)) return true
-        }
-        return player.shuffleMode == PlaybackStateCompat.SHUFFLE_MODE_ALL ||
-            player.shuffleMode == PlaybackStateCompat.SHUFFLE_MODE_GROUP
-    }
-
-    fun repeat(context: Context): Int {
-        val player = controller(context) ?: return PlaybackStateCompat.REPEAT_MODE_NONE
-        val label = customModeLabel(player, "repeat", "ripet")
-        if (label != null) {
-            when {
-                listOf("uno", "one", "brano").any(label::contains) -> return PlaybackStateCompat.REPEAT_MODE_ONE
-                listOf("tutto", "all", "album").any(label::contains) -> return PlaybackStateCompat.REPEAT_MODE_ALL
-                listOf("disattiv", "disabled", "off", "nessun").any(label::contains) -> return PlaybackStateCompat.REPEAT_MODE_NONE
-            }
-        }
-        return when (player.repeatMode) {
-            PlaybackStateCompat.REPEAT_MODE_ONE -> PlaybackStateCompat.REPEAT_MODE_ONE
-            PlaybackStateCompat.REPEAT_MODE_ALL -> PlaybackStateCompat.REPEAT_MODE_ALL
-            else -> PlaybackStateCompat.REPEAT_MODE_NONE
-        }
-    }
+    fun shuffle(context: Context): Boolean = PhoneLink.shuffle(context)
+    fun repeat(context: Context): Int = PhoneLink.repeat(context)
     fun nfc(context: Context): Boolean = try { NfcAdapter.getDefaultAdapter(context)?.isEnabled == true } catch (_: Exception) { false }
     fun location(context: Context): Boolean = try { context.getSystemService(LocationManager::class.java)?.isLocationEnabled == true } catch (_: Exception) { false }
 }
@@ -185,7 +118,8 @@ class MediaTitleComplication : WatchStatusComplication() {
         return makeData(line, artist)
     }
 
-    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData = songData()
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData =
+        if (MediaSessionSnapshot.hasActiveTrack(this)) songData() else NoDataComplicationData()
     override fun getPreviewData(type: ComplicationType): ComplicationData = makeData("♫ Titolo del brano", "Nome artista")
 }
 
@@ -216,7 +150,7 @@ class ShuffleStatusComplication : WatchStatusComplication() {
     override val previewText = "Riproduzione casuale disattivata"
     override fun currentText() = if (MediaSessionSnapshot.shuffle(this)) "Casuale attiva" else "Casuale disattivata"
     private fun currentIcon() = if (MediaSessionSnapshot.shuffle(this)) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle_off
-    override suspend fun onComplicationRequest(request: ComplicationRequest) =
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData =
         if (MediaSessionSnapshot.hasActiveTrack(this)) makeIconData(currentIcon(), currentText()) else NoDataComplicationData()
     override fun getPreviewData(type: ComplicationType) = makeIconData(R.drawable.ic_shuffle_off, previewText)
 }
@@ -235,7 +169,7 @@ class RepeatStatusComplication : WatchStatusComplication() {
         PlaybackStateCompat.REPEAT_MODE_ALL -> R.drawable.ic_repeat_all
         else -> R.drawable.ic_repeat_off
     }
-    override suspend fun onComplicationRequest(request: ComplicationRequest) =
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData =
         if (MediaSessionSnapshot.hasActiveTrack(this)) makeIconData(currentIcon(), currentText()) else NoDataComplicationData()
     override fun getPreviewData(type: ComplicationType) = makeIconData(R.drawable.ic_repeat_off, previewText)
 }

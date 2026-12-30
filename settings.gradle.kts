@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "QuadranteSportivo"
-include(":app", ":watchface")
+include(":app", ":watchface", ":phone")

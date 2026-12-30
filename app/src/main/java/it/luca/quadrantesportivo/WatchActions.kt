@@ -38,49 +38,19 @@ class WorkoutActionActivity : WatchActionActivity() {
 }
 
 class PreviousActionActivity : WatchActionActivity() {
-    override fun execute() { if (mediaAccessOrSettings()) controller()?.transportControls?.skipToPrevious() }
+    override fun execute() = PhoneLink.send(this, "prev")
 }
 class PlayPauseActionActivity : WatchActionActivity() {
-    override fun execute() {
-        if (!mediaAccessOrSettings()) return
-        val player = controller() ?: return
-        if (player.playbackState?.state == PlaybackState.STATE_PLAYING) player.transportControls.pause()
-        else player.transportControls.play()
-    }
+    override fun execute() = PhoneLink.send(this, "toggle")
 }
 class NextActionActivity : WatchActionActivity() {
-    override fun execute() { if (mediaAccessOrSettings()) controller()?.transportControls?.skipToNext() }
+    override fun execute() = PhoneLink.send(this, "next")
 }
 class ShuffleActionActivity : WatchActionActivity() {
-    override fun execute() {
-        if (!mediaAccessOrSettings()) return
-        val player = controller() ?: return
-        val custom = player.playbackState?.customActions?.firstOrNull {
-            "${it.action} ${it.name}".contains("shuffle", true) || "${it.action} ${it.name}".contains("casual", true)
-        }
-        if (custom != null) player.transportControls.sendCustomAction(custom, null)
-        else player.transportControls.setShuffleMode(
-            if (player.shuffleMode == PlaybackStateCompat.SHUFFLE_MODE_ALL) PlaybackStateCompat.SHUFFLE_MODE_NONE
-            else PlaybackStateCompat.SHUFFLE_MODE_ALL)
-    }
+    override fun execute() = PhoneLink.send(this, "shuffle")
 }
 class RepeatActionActivity : WatchActionActivity() {
-    override fun execute() {
-        if (!mediaAccessOrSettings()) return
-        val player = controller() ?: return
-        val custom = player.playbackState?.customActions?.firstOrNull {
-            "${it.action} ${it.name}".contains("repeat", true) || "${it.action} ${it.name}".contains("ripet", true)
-        }
-        if (custom != null) player.transportControls.sendCustomAction(custom, null)
-        else {
-            val next = when (player.repeatMode) {
-                PlaybackStateCompat.REPEAT_MODE_NONE -> PlaybackStateCompat.REPEAT_MODE_ALL
-                PlaybackStateCompat.REPEAT_MODE_ALL -> PlaybackStateCompat.REPEAT_MODE_ONE
-                else -> PlaybackStateCompat.REPEAT_MODE_NONE
-            }
-            player.transportControls.setRepeatMode(next)
-        }
-    }
+    override fun execute() = PhoneLink.send(this, "repeat")
 }
 class NfcSettingsActivity : WatchActionActivity() {
     override fun execute() {

@@ -19,18 +19,19 @@ Sull'orologio: Impostazioni > Info orologio > Informazioni software, toccare 7 v
 "Versione software". In Opzioni sviluppatore attivare Debug ADB e Debug wireless.
 PC e orologio sulla stessa rete Wi-Fi.
 
-Gli indirizzi compaiono sull'orologio (le due porte sono diverse).
-
+Poi, dalla cartella della repo:
 ```powershell
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $adb pair IP:PORTA_ASSOCIAZIONE CODICE
-& $adb connect IP:PORTA
+.\connetti.ps1
 ```
-
-Se un comando risponde `more than one device`, eseguire
-`$env:ANDROID_SERIAL = "IP:PORTA"` (la stessa usata in `connect`).
+La prima volta lo script chiede il codice di associazione (sull'orologio: Debug wireless >
+Associa nuovo dispositivo).
 
 ## 2. Compilare e installare (dalla cartella della repo)
+Per i comandi `& $adb` qui sotto:
+```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+```
+
 ```powershell
 .\installa.ps1
 ```
@@ -54,3 +55,29 @@ Per riattivare il controller multimediale Samsung:
 ## 3. A mano sull'orologio
 - Doppia pressione del tasto: Google Wallet (Impostazioni > Funzioni avanzate > Personalizza tasti)
 - Alla fine spegnere Debug ADB e Debug wireless
+
+## 4. Se qualcosa non va
+
+### Collegare di nuovo l'orologio
+Con l'orologio già associato e Debug wireless attivo:
+```powershell
+.\connetti.ps1
+```
+
+### Il titolo del brano non compare sul quadrante
+Telefono collegato via USB (Debug USB attivo). Riavvia l'ascolto delle notifiche:
+```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+$p = "it.luca.quadrantesportivo"
+& $adb -d shell cmd notification disallow_listener "$p/$p.Brani"
+& $adb -d shell cmd notification allow_listener "$p/$p.Brani"
+```
+
+### Icona musicale in basso sul quadrante
+La mostra il servizio multimediale Samsung. Per disattivarlo:
+```powershell
+.\connetti.ps1
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s $env:ANDROID_SERIAL shell pm disable-user --user 0 com.samsung.android.wearable.media.sessions
+```
+Se l'icona resta, riavviare l'orologio. Si perdono i controlli multimediali di sistema.
+Per riattivarli, usare lo stesso comando con `pm enable` al posto di `pm disable-user --user 0`.
