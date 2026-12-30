@@ -89,7 +89,7 @@ class LifecycleToggleAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         contentResolver.unregisterContentObserver(workout)
         runCatching { unregisterReceiver(screen) }
-        health?.stop()
+        health?.close()
         runCatching { unregisterReceiver(battery) }
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -181,16 +181,29 @@ class LiveHealth(private val context: Context) {
     private val passive = HealthServices.getClient(context).passiveMonitoringClient
     private val measure = HealthServices.getClient(context).measureClient
     private var running = false
+    private var listening = false
 
     private val steps = object : PassiveListenerCallback {
+        override fun onRegistered() { Log.i(TAG, "passi: registrato") }
+        override fun onRegistrationFailed(throwable: Throwable) {
+            listening = false
+            Log.w(TAG, "passi: registrazione fallita $throwable")
+        }
+        override fun onPermissionLost() {
+            listening = false
+            Log.w(TAG, "passi: permesso mancante")
+        }
         override fun onNewDataPointsReceived(dataPoints: DataPointContainer) {
             val value = dataPoints.getData(DataType.STEPS_DAILY).lastOrNull()?.value ?: return
+            Log.i(TAG, "passi: $value")
             prefs(context).edit().putInt("steps", value.toInt()).putLong("day", today()).apply()
             refresh()
         }
     }
 
     private val heart = object : MeasureCallback {
+        override fun onRegistered() { Log.i(TAG, "battito: registrato") }
+        override fun onRegistrationFailed(throwable: Throwable) { Log.w(TAG, "battito: registrazione fallita $throwable") }
         override fun onAvailabilityChanged(dataType: DeltaDataType<*, *>, availability: Availability) = Unit
         override fun onDataReceived(data: DataPointContainer) {
             val value = data.getData(DataType.HEART_RATE_BPM).lastOrNull()?.value?.toInt() ?: return
@@ -212,10 +225,11 @@ class LiveHealth(private val context: Context) {
     fun start() {
         if (running) return
         running = true
-        runCatching {
+        if (!listening) runCatching {
+            listening = true
             val config = PassiveListenerConfig.builder().setDataTypes(setOf(DataType.STEPS_DAILY)).build()
             passive.setPassiveListenerCallback(config, steps)
-        }.onFailure { Log.w(TAG, "passi: $it") }
+        }.onFailure { listening = false; Log.w(TAG, "passi: $it") }
         runCatching { measure.registerMeasureCallback(DataType.HEART_RATE_BPM, heart) }
             .onFailure { Log.w(TAG, "battito: $it") }
         main.post(flush)
@@ -226,6 +240,11 @@ class LiveHealth(private val context: Context) {
         running = false
         main.removeCallbacks(flush)
         runCatching { measure.unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, heart) }
+    }
+
+    fun close() {
+        stop()
+        listening = false
         runCatching { passive.clearPassiveListenerCallbackAsync() }
     }
 
