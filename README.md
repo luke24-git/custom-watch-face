@@ -5,79 +5,78 @@
 ## Cosa fa
 - Ora, data, batteria, passi, km, battito, calorie stimate dai passi
 - Tasto Allenamento (Samsung Health) e comandi musicali
+- Titolo e artista del brano che suona sul telefono (provato con YT Music)
+- Tasti casuale e ripetizione, con icona che segue lo stato di YT Music
+- Dopo 2 minuti di pausa il brano si toglie dal quadrante
 - NFC acceso con Google Wallet, spento circa 10 s dopo l'uscita
 - Posizione accesa con Samsung Health e in allenamento, poi spenta
 
 Valori in rosso: batteria <= 20%, battito >= 120, meno di 6000 passi dopo le 18.
 
-## Prima di iniziare
-- Sul PC: Android Studio (include il JDK) e Android SDK con piattaforma 37
-- Sull'orologio: Google Wallet (con una carta) e Samsung Health configurati
+## Cosa serve
+Un PC Windows, un Galaxy Watch 4, il telefono Android abbinato all'orologio e un cavo USB.
 
-## 1. Collegare l'orologio
-Sull'orologio: Impostazioni > Info orologio > Informazioni software, toccare 7 volte
-"Versione software". In Opzioni sviluppatore attivare Debug ADB e Debug wireless.
-PC e orologio sulla stessa rete Wi-Fi.
-
-Poi, dalla cartella della repo:
+## 1. Preparare il PC
 ```powershell
-.\connetti.ps1
+winget install --id Git.Git -e
+winget install --id Google.AndroidStudio -e
+```
+Aprire Android Studio, completare la configurazione iniziale e in SDK Manager installare
+Android SDK Platform 37 e Platform-Tools. Poi chiudere e riaprire PowerShell.
+
+## 2. Preparare orologio e telefono
+- Orologio: Impostazioni > Info orologio > Informazioni software, toccare 7 volte
+  "Versione software". In Opzioni sviluppatore attivare Debug ADB e Debug wireless.
+  Stessa rete Wi-Fi del PC.
+- Orologio: configurare Google Wallet (con una carta) e Samsung Health.
+- Telefono: attivare le Opzioni sviluppatore e il Debug USB, collegare il cavo e
+  accettare la richiesta.
+
+## 3. Scaricare e installare
+```powershell
+cd "$env:USERPROFILE\Desktop"
+git clone https://github.com/luke24-git/custom-watch-face.git
+cd custom-watch-face
+powershell -ExecutionPolicy Bypass -File .\installa.ps1
 ```
 La prima volta lo script chiede il codice di associazione (sull'orologio: Debug wireless >
 Associa nuovo dispositivo).
 
-## 2. Compilare e installare (dalla cartella della repo)
-Per i comandi `& $adb` qui sotto:
-```powershell
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-```
+Lo script compila, installa su orologio e telefono, concede i permessi, attiva il servizio
+NFC/posizione, disattiva i controlli multimediali Samsung (e la loro icona in basso),
+tiene lo schermo acceso fino a un'ora e imposta il quadrante.
 
-```powershell
-.\installa.ps1
-```
-Compila, installa, concede i permessi, attiva il servizio NFC/posizione,
-disattiva il controller multimediale Samsung e imposta il quadrante.
+Attenzione: sostituisce l'elenco dei servizi di accessibilità già attivi sull'orologio.
 
-Attenzione: sostituisce l'elenco dei servizi di accessibilità già attivi.
-
-Se l'installazione fallisce perché l'app è firmata con un'altra chiave
-(per esempio da un altro PC), disinstallarla e rilanciare lo script:
-```powershell
-& $adb uninstall it.luca.quadrantesportivo.face
-& $adb uninstall it.luca.quadrantesportivo
-```
-
-Per riattivare il controller multimediale Samsung:
-```powershell
-& $adb shell pm enable com.samsung.android.mediacontroller
-```
-
-## 3. A mano sull'orologio
+## 4. A mano sull'orologio
 - Doppia pressione del tasto: Google Wallet (Impostazioni > Funzioni avanzate > Personalizza tasti)
 - Alla fine spegnere Debug ADB e Debug wireless
 
-## 4. Se qualcosa non va
-
-### Collegare di nuovo l'orologio
-Con l'orologio già associato e Debug wireless attivo:
+## Se qualcosa non va
+Per i comandi qui sotto, dalla cartella della repo:
 ```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 .\connetti.ps1
 ```
 
-### Il titolo del brano non compare sul quadrante
-Telefono collegato via USB (Debug USB attivo). Riavvia l'ascolto delle notifiche:
+### Installazione fallita per firma diversa (app installata da un altro PC)
 ```powershell
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $adb -s $env:ANDROID_SERIAL uninstall it.luca.quadrantesportivo.face
+& $adb -s $env:ANDROID_SERIAL uninstall it.luca.quadrantesportivo
+& $adb -d uninstall it.luca.quadrantesportivo
+powershell -ExecutionPolicy Bypass -File .\installa.ps1
+```
+
+### Il titolo del brano non compare
+Con il telefono collegato via USB:
+```powershell
 $p = "it.luca.quadrantesportivo"
 & $adb -d shell cmd notification disallow_listener "$p/$p.Brani"
 & $adb -d shell cmd notification allow_listener "$p/$p.Brani"
 ```
 
-### Icona musicale in basso sul quadrante
-La mostra il servizio multimediale Samsung. Per disattivarlo:
+### Riattivare i controlli multimediali Samsung
 ```powershell
-.\connetti.ps1
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s $env:ANDROID_SERIAL shell pm disable-user --user 0 com.samsung.android.wearable.media.sessions
+& $adb -s $env:ANDROID_SERIAL shell pm enable com.samsung.android.mediacontroller
+& $adb -s $env:ANDROID_SERIAL shell pm enable com.samsung.android.wearable.media.sessions
 ```
-Se l'icona resta, riavviare l'orologio. Si perdono i controlli multimediali di sistema.
-Per riattivarli, usare lo stesso comando con `pm enable` al posto di `pm disable-user --user 0`.

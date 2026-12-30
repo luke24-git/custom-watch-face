@@ -20,6 +20,7 @@ $p = "it.luca.quadrantesportivo"
 & $adb shell settings put secure enabled_accessibility_services "$p/$p.LifecycleToggleAccessibilityService"
 & $adb shell settings put secure accessibility_enabled 1
 & $adb shell pm disable-user --user 0 com.samsung.android.mediacontroller
+& $adb shell pm disable-user --user 0 com.samsung.android.wearable.media.sessions
 & $adb shell settings put system screen_off_timeout 3600000
 & $adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation set-watchface --es watchFaceId "$p.face"
 
