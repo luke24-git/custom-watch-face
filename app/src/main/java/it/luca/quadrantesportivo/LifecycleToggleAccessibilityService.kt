@@ -9,6 +9,22 @@ import android.os.*
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import androidx.health.services.client.HealthServices
+import androidx.health.services.client.MeasureCallback
+import androidx.health.services.client.PassiveListenerCallback
+import androidx.health.services.client.data.Availability
+import androidx.health.services.client.data.DataPointContainer
+import androidx.health.services.client.data.DataType
+import androidx.health.services.client.data.DeltaDataType
+import androidx.health.services.client.data.PassiveListenerConfig
+import androidx.wear.watchface.complications.data.ComplicationData
+import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.data.PlainComplicationText
+import androidx.wear.watchface.complications.data.RangedValueComplicationData
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+import androidx.wear.watchface.complications.datasource.ComplicationRequest
+import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
+import java.time.LocalDate
 
 /** NFC solo con Google Wallet, posizione solo con Samsung Health o in allenamento. */
 class LifecycleToggleAccessibilityService : AccessibilityService() {
@@ -16,6 +32,15 @@ class LifecycleToggleAccessibilityService : AccessibilityService() {
     private var healthMisses = 0
     private var nfcMisses = 0
     private var waitingNfc = false
+    private var health: LiveHealth? = null
+    private var level = -1
+
+    private val battery = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val now = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            if (now != level) { level = now; health?.refresh() }
+        }
+    }
 
     private val check = object : Runnable {
         override fun run() {
@@ -37,8 +62,12 @@ class LifecycleToggleAccessibilityService : AccessibilityService() {
             main.removeCallbacks(standby)
             if (i.action == Intent.ACTION_SCREEN_ON) {
                 healthMisses = 0; nfcMisses = 0
+                health?.start()
                 main.postDelayed(check, 800)
-            } else main.postDelayed(standby, 120_000)
+            } else {
+                health?.stop()
+                main.postDelayed(standby, 120_000)
+            }
         }
     }
 
@@ -52,11 +81,16 @@ class LifecycleToggleAccessibilityService : AccessibilityService() {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         main.post(check)
+        health = LiveHealth(this)
+        registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        if (awake()) health?.start()
     }
 
     override fun onDestroy() {
         contentResolver.unregisterContentObserver(workout)
         runCatching { unregisterReceiver(screen) }
+        health?.stop()
+        runCatching { unregisterReceiver(battery) }
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -139,4 +173,91 @@ class LifecycleToggleAccessibilityService : AccessibilityService() {
         private const val STATE = "health_exercising_state"
         private const val CHECKS = 7
     }
+}
+
+/** Passi e battito letti da Health Services finché lo schermo è acceso. */
+class LiveHealth(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private val passive = HealthServices.getClient(context).passiveMonitoringClient
+    private val measure = HealthServices.getClient(context).measureClient
+    private var running = false
+
+    private val steps = object : PassiveListenerCallback {
+        override fun onNewDataPointsReceived(dataPoints: DataPointContainer) {
+            val value = dataPoints.getData(DataType.STEPS_DAILY).lastOrNull()?.value ?: return
+            prefs(context).edit().putInt("steps", value.toInt()).putLong("day", today()).apply()
+            refresh()
+        }
+    }
+
+    private val heart = object : MeasureCallback {
+        override fun onAvailabilityChanged(dataType: DeltaDataType<*, *>, availability: Availability) = Unit
+        override fun onDataReceived(data: DataPointContainer) {
+            val value = data.getData(DataType.HEART_RATE_BPM).lastOrNull()?.value?.toInt() ?: return
+            if (value <= 0 || value == prefs(context).getInt("heart", 0)) return
+            prefs(context).edit().putInt("heart", value).apply()
+            refresh()
+        }
+    }
+
+    // chiede i passi accumulati senza aspettare il prossimo invio del sistema
+    private val flush = object : Runnable {
+        override fun run() {
+            runCatching { passive.flushAsync() }
+            refresh()
+            main.postDelayed(this, 10_000)
+        }
+    }
+
+    fun start() {
+        if (running) return
+        running = true
+        runCatching {
+            val config = PassiveListenerConfig.builder().setDataTypes(setOf(DataType.STEPS_DAILY)).build()
+            passive.setPassiveListenerCallback(config, steps)
+        }.onFailure { Log.w(TAG, "passi: $it") }
+        runCatching { measure.registerMeasureCallback(DataType.HEART_RATE_BPM, heart) }
+            .onFailure { Log.w(TAG, "battito: $it") }
+        main.post(flush)
+    }
+
+    fun stop() {
+        if (!running) return
+        running = false
+        main.removeCallbacks(flush)
+        runCatching { measure.unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, heart) }
+        runCatching { passive.clearPassiveListenerCallbackAsync() }
+    }
+
+    fun refresh() {
+        runCatching {
+            ComplicationDataSourceUpdateRequester
+                .create(context, ComponentName(context, HealthComplication::class.java)).requestUpdateAll()
+        }
+    }
+
+    companion object {
+        private const val TAG = "QuadranteSalute"
+        fun prefs(context: Context) = context.getSharedPreferences("salute", Context.MODE_PRIVATE)
+        fun today() = LocalDate.now().toEpochDay()
+    }
+}
+
+/** value = passi, max = 1000000 + battito, min = -batteria: tre numeri in un solo riquadro. */
+class HealthComplication : SuspendingComplicationDataSourceService() {
+    private fun data(steps: Int, heart: Int, battery: Int): ComplicationData {
+        val text = PlainComplicationText.Builder("$steps").build()
+        return RangedValueComplicationData.Builder(steps.toFloat(), -battery.toFloat(), 1_000_000f + heart, text)
+            .setText(text).build()
+    }
+
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData {
+        val p = LiveHealth.prefs(this)
+        val steps = if (p.getLong("day", 0) == LiveHealth.today()) p.getInt("steps", 0) else 0
+        val battery = getSystemService(BatteryManager::class.java)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        return data(steps, p.getInt("heart", 0), battery)
+    }
+
+    override fun getPreviewData(type: ComplicationType) = data(5230, 72, 80)
 }

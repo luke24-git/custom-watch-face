@@ -12,4 +12,5 @@
     <string name="next_complication">Brano successivo</string>
     <string name="lifecycle_accessibility_service">Wallet e Health automatici</string>
     <string name="lifecycle_accessibility_description">Attiva NFC con Google Wallet e posizione con Samsung Health. Ripristina lo stato alla chiusura delle applicazioni.</string>
+<string name="health_complication">Passi e battito</string>
 </resources>

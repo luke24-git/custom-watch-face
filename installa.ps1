@@ -16,6 +16,10 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 $p = "it.luca.quadrantesportivo"
 & $adb shell pm grant $p android.permission.WRITE_SECURE_SETTINGS
 & $adb shell pm grant $p android.permission.ACTIVITY_RECOGNITION
+& $adb shell pm grant $p android.permission.BODY_SENSORS
+& $adb shell pm grant $p android.permission.BODY_SENSORS_BACKGROUND
+& $adb shell pm grant $p android.permission.health.READ_HEART_RATE
+& $adb shell pm grant $p android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND
 & $adb shell cmd notification allow_listener "$p/$p.MediaListener"
 & $adb shell settings put secure enabled_accessibility_services "$p/$p.LifecycleToggleAccessibilityService"
 & $adb shell settings put secure accessibility_enabled 1
