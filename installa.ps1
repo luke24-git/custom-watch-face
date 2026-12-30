@@ -30,6 +30,10 @@ $p = "it.luca.quadrantesportivo"
 
 # Telefono (cavo USB e Debug USB attivo)
 Remove-Item Env:ANDROID_SERIAL -ErrorAction SilentlyContinue
+if (-not (& $adb devices -l | Where-Object { $_ -match "\sdevice\s" -and $_ -notmatch "^\d+\.\d+\.\d+\.\d+:|_adb-tls|^emulator-" })) {
+    Write-Host "Telefono non collegato via USB: salto l'app del telefono"
+    exit 0
+}
 & $adb -d install -r phone\build\outputs\apk\debug\phone-debug.apk
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $p = "it.luca.quadrantesportivo"

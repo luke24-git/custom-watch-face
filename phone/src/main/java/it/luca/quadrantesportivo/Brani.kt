@@ -46,8 +46,8 @@ private fun shuffleOn(controller: MediaController?): Boolean {
 private fun repeatMode(controller: MediaController?): Int {
     val name = customAction(controller, "repeat", "ripet")?.name?.toString()?.lowercase() ?: return 0
     return when {
-        listOf("non attiv", "disattiv", "off").any(name::contains) -> 0
-        listOf("uno", "one", "brano").any(name::contains) -> 1
+        listOf("non attiv", "disattiv", "nessun", "off").any(name::contains) -> 0
+        listOf("uno", "repeat one", "brano", "singol", "1").any(name::contains) -> 1
         else -> 2
     }
 }
@@ -57,8 +57,8 @@ class Brani : NotificationListenerService() {
     private var current: MediaController? = null
     private var watched = listOf<MediaController>()
     private val callback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = send()
-        override fun onPlaybackStateChanged(state: PlaybackState?) = send()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = update()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = update()
     }
     private val changed = MediaSessionManager.OnActiveSessionsChangedListener { follow() }
 
@@ -66,6 +66,13 @@ class Brani : NotificationListenerService() {
     private val expire = AlarmManager.OnAlarmListener { send() }
     private var pausedSince = 0L
     private var checked = 0L
+    private val resend = Runnable { send() }
+
+    private fun update() {
+        send()
+        handler.removeCallbacks(resend)
+        handler.postDelayed(resend, 1_000)
+    }
 
     private fun updateForeground() {
         val now = System.currentTimeMillis()
@@ -111,12 +118,12 @@ class Brani : NotificationListenerService() {
             it.packageName == current?.packageName && it.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
         }
         var visible = notified
-        // In pausa il brano resta per due minuti, poi si toglie dal quadrante
+        // In pausa il brano resta per 5 minuti, poi si toglie dal quadrante
         if (playing) pausedSince = 0L
         else if (notified) {
             val now = SystemClock.elapsedRealtime()
             if (pausedSince == 0L) pausedSince = now
-            val end = pausedSince + 120_000
+            val end = pausedSince + 300_000
             visible = now < end
             // Con un allarme scatta anche se il telefono dorme
             if (visible) getSystemService(AlarmManager::class.java)
