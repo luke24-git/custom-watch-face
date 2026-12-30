@@ -46,6 +46,15 @@ private var lastRefresh = Runnable {}
 class PhoneListener : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         val parts = String(event.data).split("\n")
+        if (event.path == "/salute") {
+            if (parts.size != 3) return
+            val meters = parts[0].toFloatOrNull() ?: return
+            val kcal = parts[1].toFloatOrNull() ?: return
+            LiveHealth.prefs(this).edit().putFloat("meters", meters).putFloat("kcal", kcal)
+                .putLong("healthDay", parts[2].toLongOrNull() ?: return).apply()
+            LiveHealth(this).refresh()
+            return
+        }
         if (parts.size != 5) return
         PhoneLink.save(this, parts[0], parts[1], parts[2] == "true",
             parts[3] == "true", parts[4].toIntOrNull() ?: 0)

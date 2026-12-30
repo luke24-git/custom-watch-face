@@ -88,13 +88,24 @@ class Brani : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) { if (watched.any { it.packageName == sbn.packageName }) send() }
     override fun onNotificationRemoved(sbn: StatusBarNotification) { if (watched.any { it.packageName == sbn.packageName }) send() }
 
+    // Ogni minuto legge km e calorie da Samsung Health
+    private val health = object : Runnable {
+        override fun run() {
+            Salute.send(applicationContext)
+            handler.postDelayed(this, 60_000)
+        }
+    }
+
     override fun onListenerConnected() {
+        handler.removeCallbacks(health)
+        handler.post(health)
         getSystemService(MediaSessionManager::class.java)
             .addOnActiveSessionsChangedListener(changed, ComponentName(this, Brani::class.java))
         follow()
     }
 
     override fun onListenerDisconnected() {
+        handler.removeCallbacks(health)
         getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(changed)
         watched.forEach { it.unregisterCallback(callback) }
         getSystemService(AlarmManager::class.java).cancel(expire)

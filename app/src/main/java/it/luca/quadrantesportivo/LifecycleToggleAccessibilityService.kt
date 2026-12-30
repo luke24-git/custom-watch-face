@@ -25,6 +25,7 @@ import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUp
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import java.time.LocalDate
+import java.util.Locale
 
 /** NFC solo con Google Wallet, posizione solo con Samsung Health o in allenamento. */
 class LifecycleToggleAccessibilityService : AccessibilityService() {
@@ -264,10 +265,11 @@ class LiveHealth(private val context: Context) {
 
 /** value = passi, max = 1000000 + battito, min = -batteria: tre numeri in un solo riquadro. */
 class HealthComplication : SuspendingComplicationDataSourceService() {
-    private fun data(steps: Int, heart: Int, battery: Int): ComplicationData {
+    private fun data(steps: Int, heart: Int, battery: Int, km: String, kcal: String): ComplicationData {
         val text = PlainComplicationText.Builder("$steps").build()
         return RangedValueComplicationData.Builder(steps.toFloat(), -battery.toFloat(), 1_000_000f + heart, text)
-            .setText(text).build()
+            .setText(PlainComplicationText.Builder(km).build())
+            .setTitle(PlainComplicationText.Builder(kcal).build()).build()
     }
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData {
@@ -275,8 +277,11 @@ class HealthComplication : SuspendingComplicationDataSourceService() {
         val steps = if (p.getLong("day", 0) == LiveHealth.today()) p.getInt("steps", 0) else 0
         val battery = getSystemService(BatteryManager::class.java)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
-        return data(steps, p.getInt("heart", 0), battery)
+        val fresh = p.getLong("healthDay", 0) == LiveHealth.today()
+        val km = if (fresh) String.format(Locale.ITALY, "%.2f", (p.getFloat("meters", 0f) / 10).toInt() / 100f) else "--"
+        val kcal = if (fresh) "${p.getFloat("kcal", 0f).toInt()}" else "--"
+        return data(steps, p.getInt("heart", 0), battery, km, kcal)
     }
 
-    override fun getPreviewData(type: ComplicationType) = data(5230, 72, 80)
+    override fun getPreviewData(type: ComplicationType) = data(5230, 72, 80, "3,90", "210")
 }
